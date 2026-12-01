@@ -6,7 +6,7 @@ import { api, apiError } from '../services/api';
 import { useAuth } from '../services/auth';
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, RiskBadge, Stat } from '../components/ui';
 import { fmtDateTime, fmtMinutes, fmtTime, relativeDays } from '../lib/format';
-import type { Briefing, CalendarData } from '../types';
+import type { Briefing, CalendarData, DayData } from '../types';
 import { useTaskPanel } from '../features/tasks/TaskPanel';
 import { PersonaWidgets } from '../features/planner/PersonaWidgets';
 import { GettingStarted } from '../features/progress/progress';
@@ -35,6 +35,14 @@ export default function Dashboard() {
     queryFn: async () => (await api.get<CalendarData>('/calendar', { params: { from: today.startOf('day').toISO(), to: today.endOf('day').toISO() } })).data,
   });
 
+  // "My Day" tasks are planned by the day planner, not the project scheduler, so
+  // the briefing doesn't see them. Read today's My Day plan too, so this page and
+  // My Day agree about what is left today.
+  const day = useQuery({
+    queryKey: ['day', 'overview-today'],
+    queryFn: async () => (await api.get<DayData>('/day')).data,
+  });
+
   if (briefing.isLoading) return <Loading label="Building today's plan…" />;
   if (briefing.error) return <ErrorBox message={apiError(briefing.error).message} />;
   const b = briefing.data!.briefing;
@@ -42,7 +50,31 @@ export default function Dashboard() {
     ...(calendar.data?.blocks ?? []).map((x) => ({ kind: 'block' as const, id: x.id, taskId: x.taskId, title: x.title, startAt: x.startAt, endAt: x.endAt, color: x.color, done: x.status === 'COMPLETED' })),
     ...(calendar.data?.events ?? []).map((x) => ({ kind: 'event' as const, id: x.id, taskId: null, title: x.title, startAt: x.startAt, endAt: x.endAt, color: null, done: false })),
   ].sort((a, c) => Date.parse(a.startAt) - Date.parse(c.startAt));
-  const nothing = !b.topTasks.length && !b.blockedTasks.length && !agenda.length;
+  const dayStart = today.startOf('day');
+  const dayOpen = [...new Map([...(day.data?.tasks ?? []), ...(day.data?.leftovers ?? [])].filter((t) => !t.done).map((t) => [t.id, t])).values()]
+    .sort((a, c) => Number(c.top) - Number(a.top) || Number(c.mustDo) - Number(a.mustDo));
+  const openIds = new Set(dayOpen.map((t) => t.id));
+  const dayItems = (day.data?.plan?.items ?? []).filter((i) => i.kind === 'TASK' && i.taskId && openIds.has(i.taskId));
+  const slotOf = (taskId: string) => dayItems.find((i) => i.taskId === taskId);
+  const isoAt = (min: number) => dayStart.plus({ minutes: min }).toISO()!;
+  const nowMin = today.hour * 60 + today.minute;
+  const nextDayItem = dayItems.find((i) => i.end > nowMin) ?? null;
+  const dayNext = nextDayItem ? dayOpen.find((t) => t.id === nextDayItem.taskId) ?? dayOpen[0] : dayOpen[0];
+  const dayPlannedMin = dayItems.filter((i) => i.end > nowMin).reduce((m, i) => m + i.end - Math.max(i.start, nowMin), 0);
+  const agendaIds = new Set(agenda.map((a) => a.taskId));
+  agenda.push(...dayItems.filter((i) => !agendaIds.has(i.taskId)).map((i) => ({
+    kind: 'block' as const, id: `day-${i.taskId}-${i.part ?? 1}`, taskId: i.taskId!, title: i.parts && i.parts > 1 ? `${i.title} (${i.part}/${i.parts})` : i.title,
+    startAt: isoAt(i.start), endAt: isoAt(i.end), color: 'var(--c-accent)', done: false,
+  })));
+  agenda.sort((a, c) => Date.parse(a.startAt) - Date.parse(c.startAt));
+  const useDay = !b.suggestedFirstTask && !!dayNext;
+  const narrative = useDay && briefing.data!.narrativeSource === 'engine'
+    ? briefing.data!.narrative.replace(
+        'Nothing is ready to work on right now.',
+        `You have ${dayOpen.length} task${dayOpen.length === 1 ? '' : 's'} left in My Day. Next: "${dayNext!.title}"${nextDayItem ? ` at ${fmtTime(isoAt(nextDayItem.start), tz)}` : ''}.`,
+      )
+    : briefing.data!.narrative;
+  const nothing = !b.topTasks.length && !b.blockedTasks.length && !agenda.length && !dayOpen.length;
 
   return (
     <>
@@ -70,12 +102,19 @@ export default function Dashboard() {
       <Card className="mb-5 border-accent/30 bg-accent-soft/40">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl">
-            <div className="mb-1 flex items-center gap-2 text-xs font-medium text-accent">Daily briefing {briefing.data!.narrativeSource !== 'engine' && <Badge tone="accent">{briefing.data!.narrativeSource === 'anthropic' ? 'AI-written' : 'rephrased'}</Badge>}</div>
-            <p className="text-[15px] leading-relaxed">{briefing.data!.narrative}</p>
+            <div className="mb-1 flex items-center gap-2 text-xs font-medium text-accent">Daily briefing {briefing.data!.narrativeSource !== 'engine' && <Badge tone="accent">{briefing.data!.narrativeSource === 'template' ? 'rephrased' : 'AI-written'}</Badge>}</div>
+            <p className="text-[15px] leading-relaxed">{narrative}</p>
             {briefing.data!.aiError && <p className="mt-1 text-xs text-muted">AI service unavailable — showing the built-in summary.</p>}
           </div>
           <Button variant="ghost" size="sm" onClick={() => setPolish((p) => !p)}>{polish ? 'Plain summary' : 'Friendlier wording'}</Button>
         </div>
+        {useDay && (
+          <button onClick={() => openTask(dayNext!.id)} className="mt-3 flex w-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left hover:border-accent">
+            <span className="rounded-md bg-accent px-2 py-1 text-xs font-semibold text-accent-fg">Start here</span>
+            <span className="font-medium">{dayNext!.title}</span>
+            <span className="hidden truncate text-sm text-muted sm:inline">From your My Day plan{nextDayItem ? ` · ${fmtTime(isoAt(nextDayItem.start), tz)}` : ''}</span>
+          </button>
+        )}
         {b.suggestedFirstTask && (
           <button onClick={() => openTask(b.suggestedFirstTask!.taskId)} className="mt-3 flex w-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left hover:border-accent">
             <span className="rounded-md bg-accent px-2 py-1 text-xs font-semibold text-accent-fg">Start here</span>
@@ -86,7 +125,7 @@ export default function Dashboard() {
       </Card>
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Free focus time left today" value={fmtMinutes(b.capacity.availableMinutesToday)} sub={`${fmtMinutes(b.capacity.scheduledMinutesToday)} planned`} />
+        <Stat label="Free focus time left today" value={fmtMinutes(b.capacity.availableMinutesToday)} sub={`${fmtMinutes(b.capacity.scheduledMinutesToday + dayPlannedMin)} planned`} />
         <Stat label="Unplanned capacity" value={fmtMinutes(b.capacity.remainingMinutesToday)} sub="today" />
         <Stat label="Blocked tasks" value={b.blockedTasks.length} tone={b.blockedTasks.length ? 'warn' : undefined} />
         <Stat label="Deadlines at risk" value={b.atRisk.length} tone={b.atRisk.length ? 'danger' : 'ok'} sub={`${b.unscheduledWork.length} unscheduled task(s)`} />
@@ -101,7 +140,28 @@ export default function Dashboard() {
         <div className="grid gap-5 lg:grid-cols-3">
           <div className="space-y-5 lg:col-span-2">
             <Card title="Top priorities">
-              {!b.topTasks.length ? <p className="text-sm text-muted">Nothing ready to start.</p> : (
+              {!b.topTasks.length && dayOpen.length ? (
+                <ol className="space-y-2">
+                  {dayOpen.slice(0, 5).map((t, i) => {
+                    const slot = slotOf(t.id);
+                    return (
+                      <li key={t.id}>
+                        <button onClick={() => openTask(t.id)} className="flex w-full items-start gap-3 rounded-lg border border-border p-3 text-left hover:bg-surface-2">
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold">{i + 1}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-2"><span className="font-medium">{t.title}</span>{t.top && <Badge tone="accent">top</Badge>}{t.mustDo && !t.top && <Badge>must do</Badge>}{t.rolloverCount > 0 && <Badge>carried over</Badge>}</span>
+                            <span className="mt-0.5 block text-xs text-muted">From My Day</span>
+                          </span>
+                          <span className="shrink-0 text-right text-xs text-muted">
+                            <span className="block font-medium text-fg">{fmtMinutes(t.minutes)}</span>
+                            {slot ? `${fmtTime(isoAt(slot.start), tz)}–${fmtTime(isoAt(slot.end), tz)}` : <Link to="/app" className="text-accent">plan it</Link>}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : !b.topTasks.length ? <p className="text-sm text-muted">Nothing ready to start.</p> : (
                 <ol className="space-y-2">
                   {b.topTasks.map((t, i) => (
                     <li key={t.taskId}>

@@ -149,4 +149,4 @@ def plan_chat(req: PlanChatRequest) -> PlanChatResponse:
     tops = [t for t in result.spec.tasks if t.top]
     for t in tops[1:]:
         t.top = False
-    return PlanChatResponse(provider="anthropic", result=result)
+    return PlanChatResponse(provider=llm.provider() or "rules", result=result)

@@ -367,7 +367,7 @@ dayRouter.post('/understand', async (req, res) => {
       };
     }
   } catch {
-    if (u.aiExternalConsent) notes.push('Claude wasn’t reachable, so I used the built-in planner to read your day.');
+    if (u.aiExternalConsent) notes.push('The AI wasn’t reachable, so I used the built-in planner to read your day.');
   }
   if (!understood.tasks.length) throw badRequest('I couldn’t find any tasks in that. Try listing what you need to do, like “study 2h, gym, call mom at 7pm”.');
 
@@ -737,7 +737,7 @@ dayRouter.post('/plan-chat', async (req, res) => {
       }
     }
   } catch {
-    if (u.aiExternalConsent) note = 'Claude wasn’t reachable, so the built-in planner answered.';
+    if (u.aiExternalConsent) note = 'The AI wasn’t reachable, so the built-in planner answered.';
   }
   turn ??= chatTurn(body.message, draftIn, ctx);
   res.json({ ...turn, source, note, preview: chatPreview(turn.draft.spec, ctx) });

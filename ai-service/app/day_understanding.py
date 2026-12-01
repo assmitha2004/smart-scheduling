@@ -82,4 +82,4 @@ def understand_day(req: UnderstandDayRequest) -> UnderstandDayResponse:
     tops = [t for t in result.tasks if t.top]
     for t in tops[1:]:
         t.top = False
-    return UnderstandDayResponse(provider="anthropic", understanding=result)
+    return UnderstandDayResponse(provider=llm.provider() or "rules", understanding=result)

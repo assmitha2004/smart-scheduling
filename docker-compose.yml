@@ -25,9 +25,12 @@ services:
   ai-service:
     build: ./ai-service
     environment:
-      # "rules" (default, nothing leaves the server) or "anthropic" (also needs
-      # ANTHROPIC_API_KEY and per-user consent in Settings).
+      # "rules" (default, nothing leaves the server), "gemini" (needs
+      # GEMINI_API_KEY) or "anthropic" (needs ANTHROPIC_API_KEY). Users must
+      # also opt in (My Day or Settings).
       AI_PROVIDER: ${AI_PROVIDER:-rules}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}

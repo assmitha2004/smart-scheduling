@@ -2,8 +2,8 @@
 
 POST /extract-tasks  - free text -> validated draft tasks + dependencies
 POST /daily-briefing - engine facts -> readable briefing text
-POST /understand-day - a day described in words -> tasks + day settings (Claude only)
-POST /plan-chat      - one turn of the planner chat (Claude only)
+POST /understand-day - a day described in words -> tasks + day settings (external AI only)
+POST /plan-chat      - one turn of the planner chat (external AI only)
 GET  /health
 
 Every route is also served under /_ai, which is how the Vercel deployment
@@ -40,7 +40,7 @@ def require_internal_token(x_internal_token: str | None = Header(default=None)) 
 
 @router.get("/health")
 def health() -> dict:
-    return {"status": "ok", "externalProvider": "anthropic" if llm.available() else None, "model": llm.MODEL if llm.available() else None}
+    return {"status": "ok", "externalProvider": llm.provider(), "model": llm.model_name()}
 
 
 @router.post("/extract-tasks", response_model=ExtractResponse, dependencies=[Depends(require_internal_token)])

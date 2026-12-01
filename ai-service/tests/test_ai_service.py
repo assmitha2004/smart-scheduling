@@ -89,6 +89,7 @@ def test_endpoint_validates_timezone():
 
 def test_no_external_call_without_consent(monkeypatch):
     monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "provider", lambda: "anthropic")
     called = []
     monkeypatch.setattr(llm, "structured", lambda *a, **k: called.append(1))
     r = client.post("/extract-tasks", json={"text": "Write report by Friday", "allow_external": False})
@@ -98,6 +99,7 @@ def test_no_external_call_without_consent(monkeypatch):
 def test_llm_invalid_items_are_dropped(monkeypatch):
     """Scenario F: invalid date / missing title are rejected, valid items kept."""
     monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "provider", lambda: "anthropic")
     monkeypatch.setattr(llm, "structured", lambda *a, **k: LlmExtraction(
         tasks=[
             LlmTask(tempId="t1", title="Run API tests", estimatedMinutes=None, dueAt=None, priority="MEDIUM"),
@@ -115,6 +117,7 @@ def test_llm_invalid_items_are_dropped(monkeypatch):
 
 def test_llm_failure_falls_back_to_rules(monkeypatch):
     monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "provider", lambda: "anthropic")
 
     def boom(*a, **k):
         raise llm.RefusedError("declined")
@@ -147,6 +150,7 @@ def test_template_briefing_uses_only_facts():
 def test_ungrounded_llm_briefing_is_rejected(monkeypatch):
     from app.schemas import LlmBriefing
     monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "provider", lambda: "anthropic")
     monkeypatch.setattr(llm, "structured", lambda *a, **k: LlmBriefing(text='Start with "Write novel" today.', referencedTaskIds=["zzz"]))
     out = make_briefing(BriefingRequest(facts=FACTS, allow_external=True))
     assert out.provider == "template"
@@ -180,6 +184,7 @@ def test_understand_day_with_claude(monkeypatch):
         du.DayTask(title="Essay", minutes=60, minutes_guessed=True, must_do=True, top=True, effort="HARD"),
     ])
     monkeypatch.setattr(du.llm, "available", lambda: True)
+    monkeypatch.setattr(du.llm, "provider", lambda: "anthropic")
     monkeypatch.setattr(du.llm, "structured", lambda *a, **k: fake)
     res = du.understand_day(du.UnderstandDayRequest(text="x", now=NOW, allow_external=True))
     assert res.provider == "anthropic"
@@ -206,6 +211,7 @@ def test_plan_chat_with_claude(monkeypatch):
     ])
     fake = pc.ChatResult(reply="Got it.", spec=spec, question=pc.ChatQuestion(text="How long is gym?", options=["30 min", "1 hour"]), ready=False, finalize=False)
     monkeypatch.setattr(pc.llm, "available", lambda: True)
+    monkeypatch.setattr(pc.llm, "provider", lambda: "anthropic")
     monkeypatch.setattr(pc.llm, "structured", lambda *a, **k: fake)
     res = pc.plan_chat(pc.PlanChatRequest(**PLAN_REQ))
     assert res.provider == "anthropic"
@@ -219,5 +225,54 @@ def test_plan_chat_provider_failure_falls_back(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("down")
     monkeypatch.setattr(pc.llm, "available", lambda: True)
+    monkeypatch.setattr(pc.llm, "provider", lambda: "anthropic")
     monkeypatch.setattr(pc.llm, "structured", boom)
     assert pc.plan_chat(pc.PlanChatRequest(**PLAN_REQ)).provider == "rules"
+
+
+# ---------- Gemini provider ----------
+def test_gemini_is_selected_only_with_a_key(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert llm.provider() is None
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    assert llm.provider() == "gemini" and llm.available()
+
+
+def _gemini_reply(text):
+    return {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": text}]}}]}
+
+
+def test_gemini_structured_output_is_validated_and_retried(monkeypatch):
+    from app.day_understanding import DayUnderstanding
+
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    good = '```json\n{"date":"today","tasks":[{"title":"Revise DBMS","minutes":60,"minutes_guessed":false,"must_do":true,"top":true,"effort":"HARD"}]}\n```'
+    replies = iter([_gemini_reply('{"date":"someday","tasks":[]}'), _gemini_reply(good)])
+    bodies = []
+    monkeypatch.setattr(llm, "_post_json", lambda url, body, key: (bodies.append(body), next(replies))[1])
+    out = llm.structured("sys", "user text", DayUnderstanding)
+    assert out.tasks[0].title == "Revise DBMS" and out.tasks[0].minutes == 60
+    assert len(bodies) == 2 and "invalid" in bodies[1]["contents"][-1]["parts"][0]["text"]
+
+
+def test_gemini_blocked_answer_raises(monkeypatch):
+    from app.day_understanding import DayUnderstanding
+
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(llm, "_post_json", lambda *a: {"candidates": [], "promptFeedback": {"blockReason": "SAFETY"}})
+    with pytest.raises(llm.RefusedError):
+        llm.structured("sys", "user", DayUnderstanding)
+
+
+def test_understand_day_reports_gemini_provider(monkeypatch):
+    import app.day_understanding as du
+
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    fake = du.DayUnderstanding(date="today", tasks=[du.DayTask(title="Gym", minutes=30, minutes_guessed=False, must_do=False, top=False, effort="MEDIUM")])
+    monkeypatch.setattr(du.llm, "structured", lambda *a, **k: fake)
+    res = du.understand_day(du.UnderstandDayRequest(text="gym 30 min", now="2026-12-01T11:00:00", allow_external=True))
+    assert res.provider == "gemini" and res.understanding.tasks[0].title == "Gym"

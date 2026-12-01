@@ -53,7 +53,14 @@ function statusLine(done: number, total: number) {
 }
 
 export default function MyDay() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
+  const [aiBusy, setAiBusy] = useState(false);
+  const turnOnAi = async () => {
+    setAiBusy(true);
+    try { setUser((await api.patch('/users/me', { aiExternalConsent: true })).data.user); }
+    catch (e) { toast.show(apiError(e).message, 'error'); }
+    finally { setAiBusy(false); }
+  };
   const tz = user?.timezone ?? 'UTC';
   const qc = useQueryClient();
   const toast = useToast();
@@ -230,7 +237,13 @@ export default function MyDay() {
         <Composer onSubmit={understand} busy={busy === 'understand'} initial={lastText} onQuestions={() => setMode('questions')} placeholderDay={isToday ? 'today' : 'tomorrow'} />
         {error && <div className="mt-4"><ErrorBox message={error} /></div>}
         {hasPlan && <button className="mt-6 text-sm text-muted hover:text-fg" onClick={() => setMode('track')}>← Back to my current plan</button>}
-        {!user?.aiExternalConsent && <p className="mt-4 text-xs text-muted">Want Claude to read your day? Turn on AI in <Link className="text-accent" to="/app/settings">Settings</Link> (it also needs to be enabled on the server).</p>}
+        {!user?.aiExternalConsent && (
+          <p className="mt-4 text-xs text-muted">
+            Want the AI to read your day, however you write it (any wording, Tanglish, typos)?{' '}
+            <button type="button" className="text-accent underline disabled:opacity-50" disabled={aiBusy} onClick={turnOnAi}>{aiBusy ? 'Turning on…' : 'Turn on smart reading'}</button>
+            {' '}· your text is sent to the AI provider; you can switch it off in <Link className="text-accent" to="/app/settings">Settings</Link>.
+          </p>
+        )}
       </div>
     );
   }

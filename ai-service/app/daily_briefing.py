@@ -113,7 +113,7 @@ def make_briefing(req: BriefingRequest) -> BriefingResponse:
         try:
             out = llm.structured(BRIEFING_SYSTEM, json.dumps(req.facts, default=str), LlmBriefing)
             if grounded(out.text, out.referencedTaskIds, req.facts):
-                return BriefingResponse(text=out.text.strip(), provider="anthropic")
+                return BriefingResponse(text=out.text.strip(), provider=llm.provider() or "rules")
             log.warning("LLM briefing failed grounding check; using template")
         except Exception as e:  # noqa: BLE001
             log.warning("LLM briefing failed, using template: %s", e)

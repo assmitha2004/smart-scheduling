@@ -163,7 +163,7 @@ export function Review({ initial, isToday, onSaved, onBack }: { initial: DayUnde
         <div className="rounded-xl border border-border bg-surface">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <h3 className="text-sm font-semibold">Tasks ({tasks.length})</h3>
-            <span className="text-[11px] text-muted">{initial.source === 'ai' ? 'Read by Claude' : 'Built-in planner'}</span>
+            <span className="text-[11px] text-muted">{initial.source === 'ai' ? 'Read by AI' : 'Built-in planner'}</span>
           </div>
           <ul className="max-h-[42vh] divide-y divide-border overflow-auto">
             {tasks.map((t, i) => (
