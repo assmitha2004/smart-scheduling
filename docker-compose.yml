@@ -30,7 +30,7 @@ services:
       # also opt in (My Day or Settings).
       AI_PROVIDER: ${AI_PROVIDER:-rules}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}
