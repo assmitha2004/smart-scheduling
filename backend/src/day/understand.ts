@@ -230,6 +230,10 @@ function readSettings(text: string, out: Understanding) {
     // After waking up, give 30 minutes to get going.
     out.settings.dayStart = fromMin(Math.min(toMin(wake.time) + (woke ? 30 : 0), 1425));
   }
+  // "free after 7" / "available after 8:30": the day's usable time starts then.
+  // Read like a bedtime (7-11 = evening), since people say it about evenings.
+  const freeAfter = timeIn(lower, new RegExp(String.raw`\b(?:free|available)\s+(?:only\s+)?after\s+${T}`, 'i'), 'late');
+  if (freeAfter && !wake) out.settings.dayStart = freeAfter.time === '24:00' ? '23:45' : freeAfter.time;
   const end = timeIn(lower, new RegExp(String.raw`\b(?:sleep|go\s+to\s+bed|bed(?:time)?|stop(?:\s+working)?|wrap\s+up|end\s+my\s+day|free\s+until|available\s+until|my\s+day\s+ends)\s+(?:at\s+|around\s+|by\s+)?${T}`, 'i'), 'late');
   if (end) {
     const sleep = /sleep|bed/.test(end.match[0]);
@@ -243,7 +247,7 @@ function readSettings(text: string, out: Understanding) {
   if (/\btomorrow\b/.test(lower) && !/\btoday\b/.test(lower) && !/\b(exam|test|deadline|due|submission|interview|presentation)\b[^.]*\btomorrow\b/.test(lower)) out.date = 'tomorrow';
 }
 
-const SETTINGS_ONLY = /^(?:i\s+)?(?:usually\s+)?(?:wake(?:\s+up)?|get\s+up|sleep|go\s+to\s+bed|i'?m\s+(?:a\s+)?(?:morning person|night owl|early bird)|(?:i\s+)?(?:focus|work|study|think)\s+best|i'?m\s+free|i\s+am\s+free|free\s+(?:from|until)|available|my\s+day\s+(?:starts|ends)|start\s+my\s+day|end\s+my\s+day)\b/i;
+const SETTINGS_ONLY = /^(?:i\s+)?(?:usually\s+)?(?:wake(?:\s+up)?|get\s+up|sleep|go\s+to\s+bed|i'?m\s+(?:a\s+)?(?:morning person|night owl|early bird)|(?:i\s+)?(?:focus|work|study|think)\s+best|i'?m\s+free|i\s+am\s+free|free\s+(?:from|after|until)|available|my\s+day\s+(?:starts|ends)|start\s+my\s+day|end\s+my\s+day)\b/i;
 
 // ---------- one clause → one task ----------
 const FILLER_START = /^(?:(?:and|then|also|plus|so|but|after that|afterwards|finally|oh|ok|okay|today|tomorrow|tonight|i|i'll|i will|i'd like to|i would like to|i need to|i have to|i want to|i must|i should|i gotta|i've got to|i've got|i have got|i have|i've|i got|there'?s|there is|there are|need to|have to|want to|must|should|gotta|got to|have|let me|please|try to|maybe|probably|also need to|then i|and i|i also|to|do|work on)\s+)+/i;
