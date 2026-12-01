@@ -76,7 +76,7 @@ function ProfileTab() {
         <Card title="Profile & planning">
           <div className="space-y-3">
             <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Timezone"><Select value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>{TIMEZONES.map((t) => <option key={t}>{t}</option>)}</Select></Field>
+            <Field label="Timezone"><Select value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>{(TIMEZONES.includes(form.timezone) ? TIMEZONES : [form.timezone, ...TIMEZONES]).map((t) => <option key={t}>{t}</option>)}</Select></Field>
             <Field label="Focus block length (minutes)"><Input type="number" min={15} max={480} step={15} value={form.focusBlockMinutes} onChange={(e) => setForm({ ...form, focusBlockMinutes: Number(e.target.value) })} /></Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.allowTaskSplitting} onChange={(e) => setForm({ ...form, allowTaskSplitting: e.target.checked })} /> Allow splitting tasks across blocks</label>
           </div>

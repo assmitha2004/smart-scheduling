@@ -222,8 +222,8 @@ export default function PlannerChat() {
               <Button type="submit" loading={busy === 'chat'} disabled={!text.trim() || !!busy}>Send</Button>
             </form>
             <p className="mt-2 text-[11px] text-muted">
-              {source === 'ai' ? 'Answered by Claude.' : 'Built-in planner.'}{' '}
-              {!user?.aiExternalConsent && <>Turn on AI in <Link to="/app/settings" className="text-accent">Settings</Link> to chat with Claude (it also needs to be enabled on the server).</>}
+              {source === 'ai' ? 'Answered by AI.' : 'Built-in planner.'}{' '}
+              {!user?.aiExternalConsent && <>Turn on AI in <Link to="/app/settings" className="text-accent">Settings</Link> to chat with the AI.</>}
             </p>
           </div>
         </section>

@@ -130,7 +130,7 @@ const understandResponse = z.object({ provider: z.string(), understanding: dayUn
 export async function understandDayWithAi(text: string, now: Date, allowExternal: boolean) {
   if (!allowExternal) return null;
   const r = await call('/understand-day', { text, now: now.toISOString(), allow_external: true }, understandResponse);
-  return r.provider === 'anthropic' && r.understanding ? r.understanding : null;
+  return r.provider !== 'rules' && r.understanding ? r.understanding : null;
 }
 
 const planChatResponse = z.object({
@@ -153,5 +153,5 @@ const planChatResponse = z.object({
 export async function planChatWithAi(input: { history: { role: 'user' | 'assistant'; text: string }[]; message: string; spec: unknown; today: string; now: string; defaults: unknown }, allowExternal: boolean) {
   if (!allowExternal) return null;
   const r = await call('/plan-chat', { ...input, allow_external: true }, planChatResponse);
-  return r.provider === 'anthropic' && r.result ? r.result : null;
+  return r.provider !== 'rules' && r.result ? r.result : null;
 }

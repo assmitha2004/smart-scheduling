@@ -57,3 +57,22 @@ describe('"I have all this to do and I don’t know how to organise it"', () => 
     expect(v.tasks.slice(0, 2).every((t) => t.effort === 'HARD')).toBe(true);
   });
 });
+
+describe('"free after 7pm"', () => {
+  it('starts the day then instead of making a task called "Free"', () => {
+    const u = understandDay('work 9 to 6. leetcode 1h, revise DBMS 1h, gym 30 min. free after 7pm');
+    expect(u.settings.dayStart).toBe('19:00');
+    expect(u.tasks.map((t) => t.title)).toEqual(['Leetcode', 'Revise DBMS', 'Gym']);
+  });
+
+  it('reads a bare hour as evening and works with "available"', () => {
+    expect(understandDay("I'm free after 8. study 2h").settings.dayStart).toBe('20:00');
+    const u = understandDay('available after 6:30 pm, gym 1h');
+    expect(u.settings.dayStart).toBe('18:30');
+    expect(u.tasks.map((t) => t.title)).toEqual(['Gym']);
+  });
+
+  it('keeps an explicit wake-up time over "free after"', () => {
+    expect(understandDay('I wake up at 7. free after 6pm. read 1h').settings.dayStart).toBe('07:30');
+  });
+});
